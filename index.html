@@ -65,7 +65,6 @@
             box-shadow: 0 10px 25px rgba(0,0,0,0.3);
             animation: fadeIn 0.2s ease-out;
         }
-        @keyframes fadeIn { from { opacity: 0; transform: scale(0.9); } to { opacity: 1; transform: scale(1); } }
         
         .modal-title { margin-top: 0; color: var(--primary); }
         .modal-buttons { display: flex; flex-direction: column; gap: 10px; margin-top: 20px; }
@@ -76,10 +75,10 @@
         }
         .role-btn:disabled { background-color: #e0e0e0 !important; color: #999 !important; cursor: not-allowed; }
         
-        .btn-gk { background-color: #ff9800; } /* Orange */
-        .btn-def { background-color: #2196f3; } /* Blue */
-        .btn-fwd { background-color: #f44336; } /* Red */
-        .btn-bench { background-color: #607d8b; } /* Grey */
+        .btn-gk { background-color: #ff9800; } 
+        .btn-def { background-color: #2196f3; } 
+        .btn-fwd { background-color: #f44336; } 
+        .btn-bench { background-color: #607d8b; } 
 
         /* Market Styles */
         .player-list { height: 500px; overflow-y: auto; border: 1px solid #eee; border-radius: 8px; }
@@ -141,6 +140,7 @@
         .bench-container { display: flex; gap: 10px; background: #ddd; padding: 10px; border-radius: 8px; justify-content: center; }
         .validation-msg { background: var(--danger); color: white; padding: 10px; border-radius: 4px; text-align: center; display: none; font-size: 0.9rem;}
         .validation-msg.valid { background: var(--secondary); display: block; }
+        .market-closed-msg { background: #ffebee; color: #d32f2f; padding: 10px; text-align: center; font-weight: bold; border-radius: 4px; margin-bottom: 15px;}
 
         /* STATS TABLE STYLES */
         .stats-table { width: 100%; border-collapse: collapse; font-size: 0.9rem; }
@@ -224,6 +224,8 @@
             </div>
 
             <div id="squadInterface" class="hidden">
+                <div id="marketStatusBox" style="display:none;"></div>
+
                 <div class="card-box" style="background: transparent; box-shadow: none; padding: 0;">
                     <h3 style="color: var(--primary);">Your Starting V (1-2-2)</h3>
                     <div class="pitch-container">
@@ -382,9 +384,17 @@
 </div>
 
 <script>
+    // --- TIMELOCK CONFIG ---
+    // Strict Deadline: Feb 6, 2026, 11:00 PM
+    const DEADLINE = new Date("2026-02-06T23:00:00");
+
+    function isMarketOpen() {
+        return new Date() < DEADLINE;
+    }
+
     // --- ADMIN CREDENTIALS ---
     const ADMIN_USER = "ADMIN";
-    const ADMIN_PASS = "admin1234";
+    const ADMIN_PASS = "admin123";
 
     // --- SCORING CONSTANTS ---
     const POINTS = {
@@ -457,9 +467,8 @@
         { name: "Vaibhav Rikhari", price: 50, pos: ["Goalkeeper", "Defender", "Midfielder"] }
     ];
 
-    // --- INIT STATS from LocalStorage or Default ---
+    // --- INIT STATS ---
     let playerStats = JSON.parse(localStorage.getItem('fPlayerStats')) || {};
-    // Ensure all players exist in stats (in case of new code load)
     players.forEach(p => {
         if (!playerStats[p.name]) {
             playerStats[p.name] = { goals: 0, assists: 0, saves: 0, mom: 0, yellow: 0, red: 0, starting: 0 };
@@ -469,7 +478,7 @@
     // --- GLOBAL VARS ---
     let currentUser = null; 
     let currentFullName = null; 
-    let isAdmin = false; // Flag for admin
+    let isAdmin = false; 
     
     let userCreds = JSON.parse(localStorage.getItem('fUserCreds')) || {};
     let userDetails = JSON.parse(localStorage.getItem('fUserDetails')) || {}; 
@@ -504,7 +513,6 @@
 
     function initUserData() {
         if(isAdmin) {
-            // Admin doesn't need squad data, just render UI
             renderAdminPanel();
             return;
         }
@@ -530,7 +538,7 @@
         const p = document.getElementById('loginPass').value.trim();
         const err = document.getElementById('authError');
         
-        // ADMIN CHECK (Case sensitive username for safety, typically)
+        // ADMIN CHECK
         if (u === ADMIN_USER && p === ADMIN_PASS) {
             currentUser = ADMIN_USER;
             currentFullName = "Administrator";
@@ -544,7 +552,7 @@
         }
 
         // REGULAR USER CHECK
-        u = u.toUpperCase(); // Force uppercase for SC codes
+        u = u.toUpperCase(); 
         if (userCreds[u] && userCreds[u] === p) {
             currentUser = u;
             currentFullName = userDetails[u] || u;
@@ -617,7 +625,6 @@
         localStorage.removeItem('fCurrentUser');
         localStorage.removeItem('fIsAdmin');
         
-        // Hide Admin Tab
         document.getElementById('adminTabBtn').style.display = "none";
         
         showLoginUI();
@@ -633,10 +640,8 @@
         document.querySelector('.sidebar').style.opacity = "1";
         document.querySelector('.sidebar').style.pointerEvents = "auto";
         
-        // Toggle Admin Tab
         if (isAdmin) {
             document.getElementById('adminTabBtn').style.display = "block";
-            // Admin starts on Admin Tab usually easier
             openTab('admin');
         } else {
             document.getElementById('adminTabBtn').style.display = "none";
@@ -679,7 +684,6 @@
         localStorage.setItem('fLeader', JSON.stringify(leaderboard));
     }
 
-    // Recalculates points for EVERYONE based on current stats
     function calculateTotalPoints() {
         leaderboard = leaderboard.map(user => {
             const userId = user.id || user.name; 
@@ -695,7 +699,6 @@
                 const s = playerStats[pName];
                 let pScore = 0;
                 
-                // 1. Event Points
                 pScore += (s.goals * POINTS.GOAL);
                 pScore += (s.assists * POINTS.ASSIST);
                 pScore += (s.saves * POINTS.SAVE);
@@ -703,17 +706,14 @@
                 pScore += (s.yellow * POINTS.YELLOW);
                 pScore += (s.red * POINTS.RED);
                 
-                // 2. Starting 5 Bonus (Applied ONLY if NOT bench)
                 if (!isBench) {
-                    pScore += (s.starting * POINTS.STARTING); // Multiplied by num of starts
+                    pScore += (s.starting * POINTS.STARTING);
                 }
 
-                // 3. Bench Multiplier (0.5x)
                 if (isBench) {
                     pScore = pScore * 0.5;
                 }
 
-                // 4. Captain Multiplier (2x)
                 if(pName === uCap) {
                     pScore *= 2;
                 }
@@ -721,12 +721,9 @@
                 return pScore;
             };
 
-            // Calculate Starters
             if(uSquad.GK) totalScore += calcPlayerScore(uSquad.GK.name, false);
             uSquad.DEF.forEach(p => totalScore += calcPlayerScore(p.name, false));
             uSquad.FWD.forEach(p => totalScore += calcPlayerScore(p.name, false));
-
-            // Calculate Bench
             uSquad.Bench.forEach(p => totalScore += calcPlayerScore(p.name, true));
             
             user.pts = totalScore;
@@ -756,7 +753,6 @@
     function saveAdminStats() {
         if(!confirm("Are you sure? This will update stats and recalculate all user points.")) return;
 
-        // Collect data from inputs
         players.forEach(p => {
             playerStats[p.name] = {
                 starting: parseInt(document.getElementById(`stat_starting_${p.name}`).value) || 0,
@@ -769,26 +765,21 @@
             };
         });
 
-        // Persist Stats
         localStorage.setItem('fPlayerStats', JSON.stringify(playerStats));
-
-        // Recalculate Leaderboard
         calculateTotalPoints();
         localStorage.setItem('fLeader', JSON.stringify(leaderboard));
 
-        // Refresh UI
         renderStats();
         renderLeaderboard();
         alert("Stats Updated and Points Recalculated!");
     }
 
     function openTab(name) {
-        if(name === 'admin' && !isAdmin) return; // Guard admin tab
+        if(name === 'admin' && !isAdmin) return; 
         document.querySelectorAll('.tab-content').forEach(t => t.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
         document.getElementById(name).classList.add('active');
         
-        // Find the button that called this (if clicked) or find by ID
         const btn = document.querySelector(`button[onclick="openTab('${name}')"]`);
         if(btn) btn.classList.add('active');
     }
@@ -802,6 +793,9 @@
 
         if (!mySquad || isAdmin) return; 
 
+        // TIMELOCK CHECK
+        const marketOpen = isMarketOpen();
+
         const selectedNames = [
             ...(mySquad.GK ? [mySquad.GK.name] : []),
             ...mySquad.DEF.map(p => p.name),
@@ -812,7 +806,7 @@
         players.filter(p => (f === 'All' || p.pos.includes(f)) && p.name.toLowerCase().includes(q))
                .forEach(p => {
             const isSel = selectedNames.includes(p.name);
-            const isDisabled = isSel || budget < p.price;
+            const isDisabled = isSel || budget < p.price || !marketOpen;
             
             const div = document.createElement('div');
             div.className = 'player-item';
@@ -823,9 +817,9 @@
                 </div>
                 <div style="text-align:right">
                     <span style="display:block; font-size:0.9em; color:#666">${p.price} Cr</span>
-                    <button class="btn" style="background:${isSel ? '#ccc' : 'var(--secondary)'}; color:white; font-size:0.8em;" 
+                    <button class="btn" style="background:${isSel ? '#ccc' : (marketOpen ? 'var(--secondary)' : '#999')}; color:white; font-size:0.8em;" 
                             onclick="addP('${p.name}')" ${isDisabled ? 'disabled' : ''}>
-                        ${isSel ? 'Added' : 'Add +'}
+                        ${isSel ? 'Added' : (marketOpen ? 'Add +' : 'Locked')}
                     </button>
                 </div>`;
             container.appendChild(div);
@@ -836,6 +830,8 @@
     let pendingPlayer = null;
 
     function addP(name) {
+        if(!isMarketOpen() && !isAdmin) { alert("Market is Closed! (11:00 PM Deadline)"); return; }
+
         const p = players.find(x => x.name === name);
         if (budget < p.price) {
             alert(`Budget exceeded! You need ${p.price - budget} more credits.`);
@@ -847,13 +843,11 @@
         const canDEF = p.pos.includes("Defender") || p.pos.includes("Midfielder");
         const canFWD = p.pos.includes("Forward");
         
-        // Slot Status
         const gkFull = !!mySquad.GK;
         const defFull = mySquad.DEF.length >= 2;
         const fwdFull = mySquad.FWD.length >= 2;
         const benchFull = mySquad.Bench.length >= 2;
 
-        const rolesCount = (canGK?1:0) + (canDEF?1:0) + (canFWD?1:0);
         openRoleModal(p, canGK, gkFull, canDEF, defFull, canFWD, fwdFull, benchFull);
     }
 
@@ -899,7 +893,9 @@
     }
 
     function removeP(type, idx) {
-        if (isAdmin) return;
+        if (!isMarketOpen() && !isAdmin) { alert("Market is Closed! (11:00 PM Deadline)"); return; }
+        if (isAdmin) return; // Admin only views squad logic here
+
         let p;
         if (type === 'GK') { p = mySquad.GK; mySquad.GK = null; }
         else if (type === 'DEF') { p = mySquad.DEF[idx]; mySquad.DEF.splice(idx, 1); }
@@ -914,6 +910,7 @@
     }
 
     function setCaptain(name) {
+        if (!isMarketOpen() && !isAdmin) { alert("Market is Closed! (11:00 PM Deadline)"); return; }
         if (isAdmin) return;
         captainName = name;
         save();
@@ -923,16 +920,31 @@
     function updateUI() {
         if (!currentUser || isAdmin) return;
 
+        const marketOpen = isMarketOpen();
+        const msgBox = document.getElementById('marketStatusBox');
+        if(!marketOpen) {
+            msgBox.style.display = 'block';
+            msgBox.className = 'market-closed-msg';
+            msgBox.innerText = "Market Closed (Deadline Passed)";
+        } else {
+            msgBox.style.display = 'none';
+        }
+
         document.getElementById('budgetDisplay').innerText = budget;
         
         const createCard = (p, type, idx) => {
             if(!p) return `<div class="empty-slot">${type}</div>`;
             const isCap = (p.name === captainName);
             
+            // Hide buttons if market closed
+            const buttonsHtml = marketOpen ? `
+                <button class="captain-btn ${isCap ? 'captain-active' : ''}" onclick="setCaptain('${p.name}')">C</button>
+                <button class="remove-btn" onclick="removeP('${type}', ${idx})">✕</button>
+            ` : (isCap ? `<div style="position:absolute; top:-5px; left:-5px; background:var(--accent); color:black; font-weight:bold; font-size:10px; padding:2px 5px; border-radius:4px;">C</div>` : '');
+
             return `
                 <div class="player-card-pitch" style="${isCap ? 'border:2px solid var(--accent);' : ''}">
-                    <button class="captain-btn ${isCap ? 'captain-active' : ''}" onclick="setCaptain('${p.name}')">C</button>
-                    <button class="remove-btn" onclick="removeP('${type}', ${idx})">✕</button>
+                    ${buttonsHtml}
                     <strong>${p.name.split(' ')[0]}</strong><br>
                     <small>${p.price}</small>
                 </div>
@@ -958,6 +970,8 @@
         if(isValid) {
             msg.innerText = "Squad Valid! Good Luck.";
             msg.className = "validation-msg valid";
+            // Disable confirm if market closed? Usually safe to leave visible but maybe disable save action.
+            // But since "Confirm" button is manually triggering save, let's block it in the function.
             confirmBtn.style.display = "block";
         } else {
             msg.innerText = `Team Incomplete (${7-count} needed)`;
@@ -969,6 +983,7 @@
     }
 
     function confirmSquad() {
+        if (!isMarketOpen() && !isAdmin) { alert("Market is Closed! Cannot save changes."); return; }
         calculateTotalPoints();
         save();
         alert("Team Saved! Check Leaderboard for your score.");
